@@ -1,0 +1,1335 @@
+---
+title: "Confirmatory Factor Analysis in R: Study Note"
+author: "Timothy Arana"
+date: today
+
+format:
+  html:
+    toc: true
+    number-sections: true
+    embed-resources: true
+
+execute:
+  echo: true
+  warning: false
+  message: false
+---
+
+# Introduction
+
+## Purpose of the Assignment
+
+This study note summarizes the UCLA seminar *Confirmatory Factor Analysis (CFA) in R with lavaan*.
+
+The purpose is to understand how confirmatory factor analysis evaluates relationships between observed questionnaire items and underlying latent constructs.
+
+Using the SPSS Anxiety Questionnaire (SAQ-8), I will reproduce CFA models in R, examine model identification, interpret factor loadings, and evaluate model-fit statistics.
+
+The study note also compares one-factor, two-factor, and second-order CFA models to understand how different measurement structures represent the same questionnaire data.
+
+## Confirmatory Factor Analysis vs. Exploratory Factor Analysis
+
+Factor analysis examines whether relationships among observed variables can be explained by a smaller number of underlying factors.
+
+**Exploratory Factor Analysis (EFA)** is used when researchers want to discover the underlying factor structure without specifying it completely beforehand.
+
+**Confirmatory Factor Analysis (CFA)** is used when researchers have a theoretically proposed factor structure and want to evaluate whether the observed data support that structure.
+
+| Characteristic | EFA | CFA |
+|---|---|---|
+| Purpose | Explore possible factor structures | Test a proposed factor structure |
+| Factor Structure | Determined primarily from data | Specified before estimation |
+| Research Approach | Exploratory | Confirmatory |
+| Statistical Evaluation | Factor extraction and rotation | Model estimation and fit statistics |
+| Typical Application | Developing a questionnaire | Validating a proposed questionnaire |
+
+## Application to Digital Marketing
+
+CFA is useful in digital marketing because researchers frequently measure concepts that cannot be observed directly.
+
+Examples include:
+
+- Brand trust
+- Customer satisfaction
+- Purchase intention
+- Brand loyalty
+- Perceived service quality
+
+These constructs are often measured through multiple survey questions.
+
+CFA can help determine whether the questions adequately represent the intended constructs before researchers use those measures in further statistical analyses.
+
+# Data and Software
+
+## Required Packages
+
+The analysis uses two R packages:
+
+- **haven:** Imports the SPSS dataset into R.
+- **lavaan:** Estimates confirmatory factor analysis models.
+
+```{r}
+library(haven)
+library(lavaan)
+```
+
+## Importing the SAQ-8 Data
+
+The dataset comes from UCLA's *Confirmatory Factor Analysis in R with lavaan* seminar.
+
+It contains responses to the SPSS Anxiety Questionnaire (SAQ-8), which measures attitudes and anxiety related to statistics and computer use.
+
+```{r}
+# Import the UCLA SPSS dataset
+dat <- read_sav("data/SAQ.sav")
+
+# Examine dataset dimensions
+dim(dat)
+
+# Display variable names
+names(dat)
+
+# View the first six observations
+head(dat)
+```
+
+## Examining the Data
+
+Before estimating CFA models, it is important to examine relationships among the questionnaire items.
+
+The correlation matrix shows the strength and direction of relationships between observed variables.
+
+```{r}
+# Select the eight questionnaire items
+saq_items <- dat[, paste0("q0", 1:8)]
+
+# Calculate the correlation matrix
+round(cor(saq_items, use = "pairwise.complete.obs"), 2)
+```
+
+## Interpretation of the Correlation Matrix
+
+The correlation matrix helps identify whether questionnaire items share enough variation to justify factor analysis.
+
+Positive correlations indicate that two items tend to increase together, while negative correlations indicate that higher responses on one item tend to accompany lower responses on another.
+
+The diagonal values equal 1 because each item is perfectly correlated with itself.
+
+In the UCLA seminar, several items demonstrate moderate correlations, suggesting that underlying latent factors may explain their shared variation.
+
+However, correlations alone cannot confirm the proposed factor structure. CFA is needed to evaluate how well a specified measurement model represents the observed data.
+
+# CFA Concepts
+
+## Observed Indicators and Latent Factors
+
+Confirmatory Factor Analysis (CFA) examines whether observed variables adequately measure an underlying theoretical construct.
+
+In the SAQ-8 dataset, the eight questionnaire items (q01–q08) are observed indicators.
+
+The proposed latent construct is **SPSS Anxiety**, which cannot be measured directly but is represented through responses to the questionnaire.
+
+- **Observed Indicators:** Individual questionnaire items.
+- **Latent Factor:** An underlying construct inferred from the indicators.
+- **Factor Loadings:** Relationships between the latent factor and observed indicators.
+- **Residuals:** Variation in indicators not explained by the latent factor.
+
+## The Measurement Model
+
+The CFA measurement model resembles linear regression, except the predictor is an unobserved latent factor.
+
+A simplified measurement equation is:
+
+$$
+Y_i = \tau_i + \lambda_i\eta + \epsilon_i
+$$
+
+Where:
+
+- $Y_i$ represents an observed questionnaire item.
+- $\tau_i$ represents the item intercept.
+- $\lambda_i$ represents the factor loading.
+- $\eta$ represents the latent factor.
+- $\epsilon_i$ represents the residual.
+
+Factor loadings indicate how strongly each observed item is related to the underlying construct.
+
+## The Model-Implied Covariance Matrix
+
+CFA evaluates whether a proposed factor model can reproduce the observed relationships among questionnaire items.
+
+The model-implied covariance matrix is:
+
+$$
+\Sigma = \Lambda\Psi\Lambda' + \Theta
+$$
+
+Where:
+
+- $\Lambda$ contains the factor loadings.
+- $\Psi$ contains the latent factor variances and covariances.
+- $\Theta$ contains the residual variances and covariances.
+
+A well-fitting CFA model should reproduce the observed covariance matrix reasonably closely.
+
+## CFA Path Diagrams
+
+Path diagrams visually represent the relationships in a CFA model.
+
+Common symbols include:
+
+- **Rectangles:** Observed variables.
+- **Circles:** Latent factors.
+- **Single-headed arrows:** Factor loadings.
+- **Double-headed arrows:** Variances or covariances.
+
+For example, a one-factor CFA contains one latent factor connected to several observed questionnaire items.
+
+## Model Identification and Degrees of Freedom
+
+Model identification determines whether the available information is sufficient to estimate the model parameters.
+
+For $p$ observed indicators, the number of unique variances and covariances is:
+
+$$
+\frac{p(p+1)}{2}
+$$
+
+For three observed indicators:
+
+$$
+\frac{3(3+1)}{2}=6
+$$
+
+Therefore, the observed covariance matrix provides six unique values.
+
+**Degrees of freedom** are calculated as:
+
+$$
+df = \text{Known Values} - \text{Free Parameters}
+$$
+
+| Model Type | Degrees of Freedom | Interpretation |
+|---|---|---|
+| Under-identified | Negative | Insufficient information to estimate all parameters |
+| Just-identified | Zero | Parameters can be estimated, but overall fit cannot be meaningfully tested |
+| Over-identified | Positive | Model imposes restrictions that allow overall fit testing |
+
+For the three-item one-factor CFA, fixing one factor loading to 1 and setting residual covariances to zero leaves six free parameters.
+
+Therefore:
+
+$$
+df = 6-6=0
+$$
+
+The model is just-identified.
+
+## Marker-Variable vs. Variance-Standardization Methods
+
+CFA requires establishing a scale for each latent factor.
+
+Two common approaches are:
+
+**Marker-Variable Method**
+
+Fixes one factor loading to 1 while estimating the factor variance.
+
+```{r}
+m1a <- 'f =~ q03 + q04 + q05'
+```
+
+**Variance-Standardization Method**
+
+Fixes the factor variance to 1 while freely estimating the factor loadings.
+
+```{r}
+m1b <- '
+  f =~ NA*q03 + q04 + q05
+  f ~~ 1*f
+'
+```
+
+Both methods establish the scale of the latent factor.
+
+For an otherwise equivalent model, changing the identification method should not change the overall model fit.
+
+## Key Takeaway
+
+CFA allows researchers to evaluate whether observed indicators represent theoretically proposed latent constructs.
+
+Understanding model identification, factor loadings, residuals, and covariance structures is necessary before interpreting CFA results.
+
+# One-Factor CFA
+
+## Three-Item Model
+
+The first analysis examines whether three SAQ-8 questionnaire items (q03, q04, and q05) measure a single latent factor representing SPSS Anxiety.
+
+The purpose is to demonstrate how CFA models are specified, estimated, and interpreted using the `lavaan` package.
+
+Before estimating the model, the SPSS-labelled variables are converted to numeric values.
+
+```{r}
+# Prepare numeric SAQ-8 indicators
+saq_data <- as.data.frame(
+  lapply(dat[paste0("q0", 1:8)], as.numeric)
+)
+
+# Examine covariance matrix for items 3, 4, and 5
+round(cov(saq_data[, c("q03", "q04", "q05")]), 2)
+```
+
+The covariance matrix shows how the three questionnaire items vary together.
+
+According to the UCLA seminar, q03 has negative covariances with q04 and q05, while q04 and q05 have a positive covariance.
+
+These relationships provide the observed information used to estimate the CFA model.
+
+## Marker-Variable Method
+
+The marker-variable method identifies the latent factor by fixing the first loading to 1.
+
+```{r}
+# Specify the three-item CFA model
+m1a <- '
+  f =~ q03 + q04 + q05
+'
+
+# Estimate the model
+onefac3items_a <- cfa(m1a, data = saq_data)
+
+# Display model results
+summary(onefac3items_a, standardized = TRUE)
+```
+
+**Code Explanation:**
+
+- `f =~` defines the latent factor and its observed indicators.
+- `cfa()` estimates the confirmatory factor analysis model.
+- `summary()` displays factor loadings, residual variances, and model information.
+- `standardized = TRUE` provides standardized parameter estimates.
+
+## Variance-Standardization Method
+
+The variance-standardization method identifies the model by fixing the latent factor variance to 1.
+
+```{r}
+# Specify variance-standardized CFA
+m1b <- '
+  f =~ NA*q03 + q04 + q05
+  f ~~ 1*f
+'
+
+# Estimate the model
+onefac3items_b <- cfa(m1b, data = saq_data)
+
+# Display model results
+summary(onefac3items_b, standardized = TRUE)
+```
+
+Both identification methods estimate the same underlying measurement structure but express the factor loadings on different scales.
+
+The marker method fixes the first loading, while variance standardization fixes the latent factor variance.
+
+## Standardized Factor Loadings
+
+Standardized factor loadings help researchers compare the relationships between observed indicators and latent factors.
+
+```{r}
+# Extract standardized parameter estimates
+standardizedSolution(onefac3items_a)
+```
+
+The `std.all` column represents fully standardized estimates.
+
+In the UCLA seminar, the standardized loadings are approximately:
+
+- q03: 0.543
+- q04: -0.701
+- q05: -0.572
+
+The negative loadings indicate that q04 and q05 relate to the latent factor in the opposite direction from q03.
+
+The direction of a latent factor is determined by its identification and coding, so the signs should be interpreted in context.
+
+## Residual Variances
+
+Residual variances represent the variation in observed indicators that is not explained by the latent factor.
+
+```{r}
+# Extract standardized residual variances
+subset(
+  standardizedSolution(onefac3items_a),
+  op == "~~" & lhs == rhs
+)
+```
+
+Smaller standardized residual variances indicate that the latent factor explains a larger proportion of an indicator's variance.
+
+## Model-Implied Covariance Matrix
+
+The model-implied covariance matrix represents the relationships predicted by the estimated CFA model.
+
+```{r}
+# Model-implied covariance matrix
+round(
+  lavInspect(onefac3items_a, "cov.ov"),
+  3
+)
+```
+
+The model-implied covariance matrix can be compared with the observed covariance matrix.
+
+Because the three-item one-factor model is just-identified, it reproduces the observed covariance matrix.
+
+However, this does not demonstrate that the theoretical measurement model is necessarily correct.
+
+## Interpretation of the Three-Item CFA
+
+The three-item CFA demonstrates how a latent factor can be estimated from observed questionnaire items.
+
+The model has six known covariance values and six free parameters, resulting in zero degrees of freedom.
+
+Therefore, the model is **just-identified**.
+
+Although the factor loadings can be interpreted, the model cannot be meaningfully evaluated using overall fit statistics because it imposes no testable covariance restrictions.
+
+**Key Finding:** A three-item one-factor CFA is useful for demonstrating model identification, but additional indicators are needed to evaluate whether the proposed measurement structure fits the data.
+
+## Eight-Item One-Factor CFA
+
+The next analysis examines whether all eight SAQ questionnaire items measure a single latent construct representing SPSS Anxiety.
+
+Unlike the three-item model, the eight-item model has positive degrees of freedom, allowing researchers to evaluate overall model fit.
+
+### Model Specification
+
+```{r}
+# Specify the eight-item one-factor CFA
+m3a <- '
+  f =~ q01 + q02 + q03 + q04 + q05 + q06 + q07 + q08
+'
+
+# Estimate the model using variance standardization
+onefac8items_a <- cfa(
+  m3a,
+  data = saq_data,
+  std.lv = TRUE
+)
+
+# Display model results
+summary(
+  onefac8items_a,
+  fit.measures = TRUE,
+  standardized = TRUE
+)
+```
+
+The model assumes that all eight observed indicators measure one underlying factor.
+
+The `std.lv = TRUE` argument fixes the latent factor variance to 1.
+
+### Model Identification
+
+For eight observed indicators, the number of unique variances and covariances is:
+
+$$
+\frac{8(8+1)}{2}=36
+$$
+
+The model estimates:
+
+- Eight factor loadings.
+- Eight residual variances.
+- One latent factor variance fixed to 1.
+
+Therefore, the number of free parameters is 16.
+
+$$
+df = 36 - 16 = 20
+$$
+
+The model is **over-identified**, allowing researchers to evaluate how well the proposed measurement structure represents the observed covariance matrix.
+
+## Model-Fit Statistics
+
+Model-fit statistics evaluate how closely the model-implied covariance matrix reproduces the observed covariance matrix.
+
+```{r}
+# Extract major model-fit statistics
+fitMeasures(
+  onefac8items_a,
+  c("chisq", "df", "pvalue", "cfi", "tli", "rmsea", "srmr")
+)
+```
+
+The UCLA seminar reports the following results:
+
+| Fit Statistic | UCLA Result | Interpretation |
+|---|---:|---|
+| Chi-square | 554.191 | Large discrepancy between model and data |
+| Degrees of Freedom | 20 | Over-identified model |
+| p-value | < .001 | Rejects exact model fit |
+| CFI | 0.871 | Below commonly used fit criteria |
+| TLI | 0.819 | Below commonly used fit criteria |
+| RMSEA | 0.102 | Indicates poor approximate fit |
+| SRMR | 0.055 | Relatively small standardized residuals |
+
+### Chi-Square Test
+
+The model chi-square evaluates whether the model-implied covariance matrix differs significantly from the observed covariance matrix.
+
+A statistically significant chi-square indicates that the proposed model does not reproduce the observed covariance structure exactly.
+
+However, chi-square is sensitive to sample size, particularly in large datasets.
+
+Because the SAQ dataset contains 2,571 observations, the chi-square result should be considered alongside other fit statistics.
+
+### Comparative Fit Index (CFI)
+
+The CFI compares the proposed model against a baseline model that assumes the observed variables are uncorrelated.
+
+Values closer to 1 indicate better fit.
+
+The UCLA result of **CFI = 0.871** falls below commonly used criteria of 0.90 or 0.95.
+
+This suggests that the one-factor model does not adequately represent the data.
+
+### Tucker-Lewis Index (TLI)
+
+The TLI is another incremental fit index that considers model complexity.
+
+Like CFI, values closer to 1 indicate better fit.
+
+The UCLA result of **TLI = 0.819** suggests inadequate model fit.
+
+### Root Mean Square Error of Approximation (RMSEA)
+
+RMSEA evaluates approximate model fit while considering model complexity.
+
+Lower values indicate better fit.
+
+The UCLA seminar reports **RMSEA = 0.102**, suggesting poor approximate fit.
+
+### Standardized Root Mean Square Residual (SRMR)
+
+SRMR measures the average discrepancy between observed and model-implied correlations.
+
+Lower values indicate smaller discrepancies.
+
+The UCLA result of **SRMR = 0.055** is relatively favorable, although the other fit statistics suggest problems with the overall model.
+
+## Standardized Factor Loadings
+
+```{r}
+# Extract standardized factor loadings
+subset(
+  standardizedSolution(onefac8items_a),
+  op == "=~"
+)
+```
+
+The UCLA seminar reports the following fully standardized loadings:
+
+| Indicator | Standardized Loading |
+|---|---:|
+| q01 | 0.586 |
+| q02 | -0.233 |
+| q03 | -0.570 |
+| q04 | 0.667 |
+| q05 | 0.574 |
+| q06 | 0.494 |
+| q07 | 0.650 |
+| q08 | 0.486 |
+
+Item q04 has the strongest positive loading, while q02 has the weakest loading in absolute magnitude.
+
+The negative loadings for q02 and q03 indicate that these items relate to the factor in the opposite direction from the positively loading indicators.
+
+The relatively weak loading for q02 suggests that it may not adequately represent the same underlying construct as the other indicators.
+
+## Residual Variances
+
+Residual variances represent the portion of each indicator's variance not explained by the latent factor.
+
+```{r}
+# Extract standardized residual variances
+subset(
+  standardizedSolution(onefac8items_a),
+  op == "~~" & lhs == rhs
+)
+```
+
+Large standardized residual variances indicate that substantial variation in an indicator remains unexplained by the latent factor.
+
+Researchers should examine these values alongside factor loadings and overall model-fit statistics.
+
+## Interpretation of the Eight-Item CFA
+
+The eight-item CFA provides evidence that a single latent factor does not adequately represent all SAQ-8 questionnaire items.
+
+Although several indicators have moderate standardized loadings, the overall model-fit statistics suggest problems with the proposed measurement structure.
+
+The CFI of 0.871, TLI of 0.819, and RMSEA of 0.102 indicate inadequate fit.
+
+Additionally, q02 has a relatively weak standardized loading of -0.233.
+
+**Conclusion:** The results suggest that SPSS Anxiety may involve multiple underlying dimensions rather than one general factor.
+
+A two-factor CFA may provide a more appropriate representation of the questionnaire items.
+
+# Two-Factor CFA
+
+## Purpose of the Analysis
+
+The eight-item one-factor CFA suggested that a single latent construct did not adequately explain the relationships among all questionnaire items.
+
+The UCLA seminar therefore examines whether two underlying factors provide a better representation of the data.
+
+The revised model uses seven indicators, excluding q02 because of its weak standardized loading in the previous analysis.
+
+The two proposed latent factors are:
+
+- **Factor 1 (SPSS Anxiety):** q01, q03, q04, q05, and q08.
+- **Factor 2 (Attribution Bias):** q06 and q07.
+
+Two models are examined: one assuming the factors are uncorrelated and another allowing them to correlate.
+
+## Uncorrelated Two-Factor Model
+
+The uncorrelated model assumes that SPSS Anxiety and Attribution Bias are independent latent constructs.
+
+Their covariance is fixed to zero.
+
+Because Factor 2 contains only two indicators, their loadings are constrained to be equal to help identify the model.
+
+```{r}
+# Specify uncorrelated two-factor CFA
+m4a <- '
+  f1 =~ q01 + q03 + q04 + q05 + q08
+  f2 =~ a*q06 + a*q07
+  f1 ~~ 0*f2
+'
+
+# Estimate model using variance standardization
+twofac7items_a <- cfa(
+  m4a,
+  data = saq_data,
+  std.lv = TRUE
+)
+
+# Display results
+summary(
+  twofac7items_a,
+  fit.measures = TRUE,
+  standardized = TRUE
+)
+```
+
+### Model Identification
+
+With seven observed indicators, the number of unique variances and covariances is:
+
+$$
+\frac{7(7+1)}{2}=28
+$$
+
+The model contains seven residual variances and seven factor loadings.
+
+Because the two loadings for Factor 2 are constrained to be equal, the model has 13 independent free parameters.
+
+$$
+df = 28-13=15
+$$
+
+The model is over-identified.
+
+### Model-Fit Results
+
+```{r}
+# Extract uncorrelated model-fit statistics
+fitMeasures(
+  twofac7items_a,
+  c("chisq", "df", "pvalue", "cfi", "tli", "rmsea", "srmr")
+)
+```
+
+The UCLA seminar reports:
+
+| Statistic | Result |
+|---|---:|
+| Chi-square | 841.205 |
+| Degrees of Freedom | 15 |
+| CFI | 0.786 |
+| TLI | 0.700 |
+| RMSEA | 0.146 |
+| SRMR | 0.180 |
+
+These statistics indicate poor model fit.
+
+The results suggest that assuming SPSS Anxiety and Attribution Bias are completely independent does not adequately represent the observed relationships.
+
+## Correlated Two-Factor Model
+
+The correlated model allows SPSS Anxiety and Attribution Bias to share variance.
+
+This is theoretically reasonable because anxiety related to statistics may be associated with negative perceptions of one's abilities or experiences with technology.
+
+Unlike the uncorrelated model, the relationship between the two latent factors is estimated rather than fixed to zero.
+
+```{r}
+# Specify correlated two-factor CFA
+m4b <- '
+  f1 =~ q01 + q03 + q04 + q05 + q08
+  f2 =~ q06 + q07
+'
+
+# Estimate correlated model
+twofac7items_b <- cfa(
+  m4b,
+  data = saq_data,
+  std.lv = TRUE
+)
+
+# Display results
+summary(
+  twofac7items_b,
+  fit.measures = TRUE,
+  standardized = TRUE
+)
+```
+
+### Model Identification
+
+The correlated two-factor model estimates:
+
+- Seven factor loadings.
+- Seven residual variances.
+- One covariance between the latent factors.
+
+With factor variances fixed to 1, the model contains 15 free parameters.
+
+$$
+df = 28-15=13
+$$
+
+The model is over-identified.
+
+### Model-Fit Results
+
+```{r}
+# Extract correlated model-fit statistics
+fitMeasures(
+  twofac7items_b,
+  c("chisq", "df", "pvalue", "cfi", "tli", "rmsea", "srmr")
+)
+```
+
+The UCLA seminar reports:
+
+| Statistic | Result |
+|---|---:|
+| Chi-square | 66.768 |
+| Degrees of Freedom | 13 |
+| CFI | 0.986 |
+| TLI | 0.977 |
+| RMSEA | 0.040 |
+| SRMR | 0.021 |
+
+These results indicate substantially better model fit than the uncorrelated model.
+
+Although the chi-square test remains statistically significant, the CFI, TLI, RMSEA, and SRMR suggest that the correlated two-factor model represents the data reasonably well.
+
+### Standardized Factor Loadings
+
+```{r}
+# Extract standardized loadings
+subset(
+  standardizedSolution(twofac7items_b),
+  op == "=~"
+)
+```
+
+The UCLA seminar reports the following standardized loadings:
+
+| Factor | Indicator | Loading |
+|---|---|---:|
+| SPSS Anxiety | q01 | 0.619 |
+| SPSS Anxiety | q03 | -0.557 |
+| SPSS Anxiety | q04 | 0.694 |
+| SPSS Anxiety | q05 | 0.588 |
+| SPSS Anxiety | q08 | 0.498 |
+| Attribution Bias | q06 | 0.596 |
+| Attribution Bias | q07 | 0.861 |
+
+The loadings indicate that the indicators have varying relationships with their assigned latent factors.
+
+Item q07 has the strongest standardized loading on Attribution Bias.
+
+### Factor Correlation
+
+```{r}
+# Extract relationship between latent factors
+subset(
+  standardizedSolution(twofac7items_b),
+  op == "~~" & lhs == "f1" & rhs == "f2"
+)
+```
+
+The UCLA seminar reports a standardized factor correlation of approximately **0.676**.
+
+This indicates a moderately strong positive relationship between SPSS Anxiety and Attribution Bias.
+
+The two factors are related but are modeled as distinct constructs.
+
+## Model Comparison
+
+The following table compares the two-factor CFA models.
+
+```{r}
+# Compare model-fit statistics
+model_comparison <- data.frame(
+  Model = c("Uncorrelated Two-Factor", "Correlated Two-Factor"),
+  Chi_Square = c(
+    fitMeasures(twofac7items_a, "chisq"),
+    fitMeasures(twofac7items_b, "chisq")
+  ),
+  DF = c(
+    fitMeasures(twofac7items_a, "df"),
+    fitMeasures(twofac7items_b, "df")
+  ),
+  CFI = c(
+    fitMeasures(twofac7items_a, "cfi"),
+    fitMeasures(twofac7items_b, "cfi")
+  ),
+  TLI = c(
+    fitMeasures(twofac7items_a, "tli"),
+    fitMeasures(twofac7items_b, "tli")
+  ),
+  RMSEA = c(
+    fitMeasures(twofac7items_a, "rmsea"),
+    fitMeasures(twofac7items_b, "rmsea")
+  )
+)
+
+knitr::kable(
+  model_comparison,
+  digits = 3,
+  caption = "Comparison of Two-Factor CFA Models"
+)
+```
+
+## Interpretation and Conclusion
+
+The correlated two-factor CFA provides a substantially better representation of the SAQ questionnaire data than the uncorrelated model.
+
+Allowing the factors to correlate improves the CFI from 0.786 to 0.986 and reduces RMSEA from 0.146 to 0.040.
+
+The standardized factor correlation of 0.676 suggests that SPSS Anxiety and Attribution Bias share meaningful variation.
+
+**Key Finding:** The results support modeling SPSS Anxiety and Attribution Bias as related but distinct latent constructs rather than assuming they are independent.
+
+The correlated two-factor model is therefore the preferred model among the two alternatives examined.
+
+# Second-Order CFA
+
+## Purpose of the Analysis
+
+The correlated two-factor CFA demonstrated that SPSS Anxiety and Attribution Bias share substantial variation.
+
+The UCLA seminar introduces a second-order CFA to investigate whether this relationship can be represented by a higher-order latent factor called **Overall Anxiety**.
+
+The model contains three latent factors:
+
+- **Factor 1 (f1):** SPSS Anxiety, measured by q01, q03, q04, q05, and q08.
+- **Factor 2 (f2):** Attribution Bias, measured by q06 and q07.
+- **Factor 3 (f3):** Overall Anxiety, a higher-order factor represented by f1 and f2.
+
+Unlike the previous model, the two first-order factors become outcomes of the higher-order factor.
+
+## Model Specification
+
+The following model reproduces UCLA's second-order CFA using the marker-variable identification approach.
+
+```{r}
+# Specify the second-order CFA model
+m5a <- '
+  f1 =~ q01 + q03 + q04 + q05 + q08
+  f2 =~ q06 + q07
+
+  # Higher-order factor
+  f3 =~ 1*f1 + 1*f2
+
+  # Estimate higher-order factor variance
+  f3 ~~ f3
+'
+
+# Estimate second-order CFA
+secondorder <- cfa(
+  m5a,
+  data = saq_data
+)
+
+# Display model results
+summary(
+  secondorder,
+  fit.measures = TRUE,
+  standardized = TRUE
+)
+```
+
+**Code Explanation:**
+
+- `f1 =~` defines the first latent factor.
+- `f2 =~` defines the second latent factor.
+- `f3 =~` specifies the higher-order factor.
+- `1*f1 + 1*f2` fixes both second-order loadings to 1.
+- `f3 ~~ f3` estimates the variance of Overall Anxiety.
+
+Fixing both higher-order loadings helps identify the model because the second-order factor has only two first-order indicators.
+
+## Model-Fit Statistics
+
+```{r}
+# Extract major fit statistics
+fitMeasures(
+  secondorder,
+  c("chisq", "df", "pvalue", "cfi", "tli", "rmsea", "srmr")
+)
+```
+
+The UCLA seminar reports:
+
+| Fit Statistic | Result |
+|---|---:|
+| Chi-square | 66.768 |
+| Degrees of Freedom | 13 |
+| CFI | 0.986 |
+| TLI | 0.977 |
+| RMSEA | 0.040 |
+| SRMR | 0.021 |
+
+These results indicate good approximate model fit.
+
+Although the chi-square test is statistically significant, the other fit indices suggest that the proposed measurement structure represents the data reasonably well.
+
+## Standardized Factor Loadings
+
+```{r}
+# Extract standardized factor loadings
+subset(
+  standardizedSolution(secondorder),
+  op == "=~"
+)
+```
+
+The UCLA seminar reports the following standardized higher-order loadings:
+
+| Higher-Order Relationship | Standardized Loading |
+|---|---:|
+| Overall Anxiety → SPSS Anxiety | 0.939 |
+| Overall Anxiety → Attribution Bias | 0.720 |
+
+These loadings suggest that Overall Anxiety is strongly associated with both first-order factors.
+
+The relationship is stronger for SPSS Anxiety than for Attribution Bias.
+
+## Residual Variances
+
+```{r}
+# Extract standardized residual variances
+subset(
+  standardizedSolution(secondorder),
+  op == "~~" & lhs == rhs
+)
+```
+
+The UCLA seminar reports standardized residual variances of approximately:
+
+- SPSS Anxiety (f1): 0.118
+- Attribution Bias (f2): 0.482
+
+These values represent the proportion of variance in each first-order factor that remains unexplained by Overall Anxiety.
+
+The higher-order factor explains approximately 88.2% of the standardized variance in SPSS Anxiety and 51.8% in Attribution Bias.
+
+## Comparison With the Correlated Two-Factor Model
+
+```{r}
+# Compare correlated two-factor and second-order models
+secondorder_comparison <- data.frame(
+  Model = c(
+    "Correlated Two-Factor",
+    "Second-Order CFA"
+  ),
+  Chi_Square = c(
+    fitMeasures(twofac7items_b, "chisq"),
+    fitMeasures(secondorder, "chisq")
+  ),
+  DF = c(
+    fitMeasures(twofac7items_b, "df"),
+    fitMeasures(secondorder, "df")
+  ),
+  CFI = c(
+    fitMeasures(twofac7items_b, "cfi"),
+    fitMeasures(secondorder, "cfi")
+  ),
+  TLI = c(
+    fitMeasures(twofac7items_b, "tli"),
+    fitMeasures(secondorder, "tli")
+  ),
+  RMSEA = c(
+    fitMeasures(twofac7items_b, "rmsea"),
+    fitMeasures(secondorder, "rmsea")
+  )
+)
+
+knitr::kable(
+  secondorder_comparison,
+  digits = 3,
+  caption = "Correlated Two-Factor vs. Second-Order CFA"
+)
+```
+
+## Interpretation
+
+The second-order CFA produces the same overall model-fit statistics as the correlated two-factor model.
+
+Both models report a chi-square of approximately 66.768 with 13 degrees of freedom.
+
+This occurs because the second-order model with two first-order factors and the specified identification constraints provides an equivalent representation of their covariance structure.
+
+**Important:** Identical fit statistics do not demonstrate that the second-order model is theoretically superior.
+
+The correlated two-factor model directly represents the relationship between SPSS Anxiety and Attribution Bias, while the second-order model attributes their shared variation to Overall Anxiety.
+
+Because both models fit equally well, the choice between them should depend on theoretical justification.
+
+## Key Takeaway
+
+Second-order CFA allows researchers to represent relationships among first-order latent factors using a higher-order construct.
+
+However, when only two first-order factors are available, additional identification constraints are necessary.
+
+In this example, the second-order model provides an alternative theoretical interpretation rather than a statistically better-fitting model.
+
+# Practice Questions and Answers
+
+## Question 1: What is the difference between exploratory factor analysis and confirmatory factor analysis?
+
+**Answer:** Exploratory Factor Analysis (EFA) is used to investigate the underlying factor structure of a set of observed variables without specifying the complete structure beforehand.
+
+Confirmatory Factor Analysis (CFA) evaluates whether observed data support a theoretically specified factor structure.
+
+EFA is primarily used for exploration, while CFA is used to evaluate proposed measurement models.
+
+## Question 2: What are the observed indicators and latent factors in the SAQ-8 example?
+
+**Answer:** The observed indicators are the eight questionnaire items (q01–q08).
+
+In the original one-factor model, all eight items measure the latent construct SPSS Anxiety.
+
+In the two-factor model, q01, q03, q04, q05, and q08 measure SPSS Anxiety, while q06 and q07 measure Attribution Bias. Item q02 is excluded because of its weak factor loading.
+
+## Question 3: What do factor loadings represent?
+
+**Answer:** Factor loadings represent the relationships between observed indicators and their underlying latent factors.
+
+Larger absolute standardized loadings indicate stronger relationships between indicators and factors.
+
+The sign of a loading indicates its direction relative to the factor's orientation.
+
+For example, in the correlated two-factor model, q07 has a standardized loading of approximately 0.861 on Attribution Bias, indicating a strong positive relationship.
+
+## Question 4: What do residual variances represent?
+
+**Answer:** Residual variances represent the variation in observed indicators that is not explained by their latent factors.
+
+Smaller standardized residual variances indicate that the factor explains more of the indicator's variation.
+
+For example, a standardized residual variance of 0.25 means approximately 25% of the indicator's variance remains unexplained by the factor.
+
+## Question 5: How many unique variances and covariances are available for a model with three observed indicators?
+
+**Answer:** The number of unique variances and covariances is calculated using:
+
+$$
+\frac{p(p+1)}{2}
+$$
+
+For three indicators:
+
+$$
+\frac{3(3+1)}{2}=6
+$$
+
+Therefore, the observed covariance matrix contains three variances and three unique covariances, giving six known values.
+
+## Question 6: What is the difference between a fixed parameter and a free parameter?
+
+**Answer:** A fixed parameter is assigned a predetermined value and is not estimated from the data.
+
+A free parameter is estimated using the observed data.
+
+For example, fixing the first factor loading to 1 establishes the scale of a latent factor using the marker-variable method.
+
+## Question 7: Why is a model with negative degrees of freedom under-identified?
+
+**Answer:** Negative degrees of freedom indicate that the model contains more free parameters than available known covariance values.
+
+This means there is insufficient information to estimate all parameters uniquely.
+
+An under-identified model generally requires additional constraints before it can be estimated properly.
+
+## Question 8: Why does fixing one loading and setting residual covariances to zero help identify a model?
+
+**Answer:** Fixing one factor loading establishes the scale of the latent factor.
+
+Setting residual covariances to zero reduces the number of parameters that must be estimated.
+
+For the three-item one-factor CFA, these restrictions leave six free parameters and six known covariance values.
+
+Therefore:
+
+$$
+df=6-6=0
+$$
+
+The model becomes just-identified.
+
+## Question 9: What is the difference between a just-identified model and an over-identified model?
+
+**Answer:** A just-identified model has zero degrees of freedom because the number of free parameters equals the number of known values.
+
+It reproduces the observed covariance matrix but cannot meaningfully test overall model fit.
+
+An over-identified model has positive degrees of freedom because it estimates fewer parameters than the number of known values.
+
+This allows researchers to evaluate whether the proposed measurement model adequately reproduces the observed covariance structure.
+
+## Question 10: How should chi-square, CFI, TLI, and RMSEA be interpreted?
+
+**Answer:** These statistics evaluate different aspects of model fit.
+
+| Statistic | Interpretation |
+|---|---|
+| Chi-square | Tests whether the model reproduces the observed covariance structure exactly |
+| CFI | Compares the proposed model with a baseline model |
+| TLI | Evaluates relative fit while accounting for model complexity |
+| RMSEA | Estimates approximate model misfit per degree of freedom |
+
+For the eight-item one-factor CFA, the UCLA seminar reports:
+
+- Chi-square = 554.191, *p* < .001
+- CFI = 0.871
+- TLI = 0.819
+- RMSEA = 0.102
+
+Together, these statistics suggest that the one-factor model does not adequately represent the SAQ-8 data.
+
+## Question 11: What is the difference between correlated and uncorrelated factors?
+
+**Answer:** Uncorrelated factors are assumed to have zero covariance, meaning they do not share linear variation.
+
+Correlated factors are allowed to share variation, and their covariance is estimated from the data.
+
+In the UCLA example, allowing SPSS Anxiety and Attribution Bias to correlate substantially improved model fit.
+
+The estimated standardized correlation was approximately 0.676.
+
+## Question 12: What does a second-order factor represent?
+
+**Answer:** A second-order factor is a higher-level latent construct that explains shared variation among first-order latent factors.
+
+In the UCLA example, Overall Anxiety is proposed as a second-order factor explaining the relationship between SPSS Anxiety and Attribution Bias.
+
+The first-order factors act as indicators of the higher-order construct.
+
+## Question 13: Which model appears most theoretically and statistically appropriate based on the results?
+
+**Answer:** The correlated two-factor model appears most appropriate among the models examined.
+
+It provides substantially better approximate fit than the uncorrelated two-factor model, with CFI = 0.986, TLI = 0.977, and RMSEA = 0.040.
+
+The second-order model produces equivalent fit statistics, but its higher-order interpretation requires additional theoretical justification.
+
+Therefore, the correlated two-factor model is the more straightforward choice.
+
+## Question 14: What additional information would you want before making a final decision about the measurement model?
+
+**Answer:** Before selecting a final measurement model, I would examine the theoretical justification for each factor, the reliability and validity of the questionnaire items, and whether the model performs consistently across different samples.
+
+I would also investigate whether the model demonstrates measurement invariance across relevant groups.
+
+These additional analyses would help determine whether the proposed factor structure is reliable and generalizable.
+
+# Additional UCLA Seminar Practice Questions
+
+## Question 15: Why is the three-item one-factor CFA just-identified?
+
+**Answer:** A three-item covariance matrix contains six unique values.
+
+After fixing one loading and assuming uncorrelated residuals, the model estimates two additional loadings, three residual variances, and one factor variance.
+
+This gives six free parameters.
+
+$$
+df=6-6=0
+$$
+
+The model is just-identified.
+
+## Question 16: Why does the eight-item one-factor CFA have 20 degrees of freedom?
+
+**Answer:** Eight indicators provide:
+
+$$
+\frac{8(8+1)}{2}=36
+$$
+
+The model estimates eight factor loadings and eight residual variances, with the latent factor variance fixed to 1.
+
+Therefore:
+
+$$
+df=36-16=20
+$$
+
+The model is over-identified.
+
+## Question 17: Why does adding item intercepts not necessarily change degrees of freedom?
+
+**Answer:** Adding a mean structure introduces additional observed means and corresponding intercept parameters.
+
+For three indicators, the number of known values increases from six to nine, while the number of free parameters also increases from six to nine.
+
+Therefore:
+
+$$
+df=9-9=0
+$$
+
+The model remains just-identified.
+
+## Question 18: What is the difference between observed and model-implied covariance matrices?
+
+**Answer:** The observed covariance matrix contains the sample variances and covariances calculated directly from the data.
+
+The model-implied covariance matrix contains the variances and covariances predicted by the specified CFA model.
+
+The difference between these matrices helps researchers evaluate model fit.
+
+A model that reproduces the observed covariance matrix closely generally demonstrates better fit.
+
+## Question 19: Why is chi-square sensitive to sample size?
+
+**Answer:** The chi-square statistic is influenced by sample size, so even relatively small discrepancies between the observed and model-implied covariance matrices may become statistically significant in large samples.
+
+Therefore, researchers should interpret chi-square alongside other fit indices.
+
+The SAQ dataset contains 2,571 observations, making this consideration particularly important.
+
+## Question 20: Why is the correlated two-factor model preferred over the uncorrelated model?
+
+**Answer:** The correlated two-factor model provides substantially better fit.
+
+The uncorrelated model has CFI = 0.786 and RMSEA = 0.146, while the correlated model has CFI = 0.986 and RMSEA = 0.040.
+
+The results indicate that allowing SPSS Anxiety and Attribution Bias to share variation better represents the observed questionnaire responses.
+
+## Question 21: Why do the correlated two-factor and second-order models have identical fit statistics?
+
+**Answer:** The second-order model contains only two first-order factors and uses identification constraints that allow it to reproduce the same covariance structure as the correlated two-factor model.
+
+Consequently, both models have the same chi-square statistic and degrees of freedom.
+
+The difference between them is primarily theoretical rather than statistical.
+
+Identical model fit does not establish that the second-order model is superior.
+
+# Summary of Important Lessons
+
+## Key Concepts Learned
+
+The UCLA seminar helped me understand how Confirmatory Factor Analysis (CFA) evaluates whether observed questionnaire items adequately represent proposed latent constructs.
+
+The most important lessons from this assignment include:
+
+- **CFA vs. EFA:** CFA tests a theoretically specified factor structure, while EFA explores possible underlying factors.
+- **Latent Variables:** Unobserved constructs can be measured indirectly through multiple observed indicators.
+- **Factor Loadings:** Standardized loadings indicate the strength and direction of relationships between indicators and latent factors.
+- **Model Identification:** CFA models require sufficient information and appropriate constraints to estimate their parameters.
+- **Model Fit:** Chi-square, CFI, TLI, RMSEA, and SRMR help evaluate whether a proposed model adequately represents the data.
+- **Multiple Factors:** Allowing theoretically related factors to correlate can improve the representation of observed relationships.
+
+## Summary of CFA Results
+
+The analyses reproduced from the UCLA seminar demonstrate how different measurement structures affect model fit.
+
+| Model | Chi-Square | df | CFI | RMSEA | Interpretation |
+|---|---:|---:|---:|---:|---|
+| Three-Item One-Factor | 0.000 | 0 | N/A | N/A | Just-identified |
+| Eight-Item One-Factor | 554.191 | 20 | 0.871 | 0.102 | Poor fit |
+| Uncorrelated Two-Factor | 841.205 | 15 | 0.786 | 0.146 | Poor fit |
+| Correlated Two-Factor | 66.768 | 13 | 0.986 | 0.040 | Good approximate fit |
+| Second-Order CFA | 66.768 | 13 | 0.986 | 0.040 | Equivalent fit |
+
+**Important:** The eight-item model uses a different set of indicators from the seven-item two-factor models. Therefore, their fit statistics should not be interpreted as a formal comparison of identical measurement structures.
+
+The correlated two-factor and second-order models produce equivalent fit statistics. The choice between them depends on theoretical justification.
+
+## Application to Digital Marketing
+
+CFA is particularly useful in digital marketing because many important consumer characteristics cannot be observed directly.
+
+For example, researchers may measure brand trust, customer satisfaction, or purchase intention using several survey questions.
+
+CFA can help determine whether these questions adequately represent their intended constructs before using them in regression models or other statistical analyses.
+
+Understanding CFA will help me evaluate the reliability and validity of marketing research and communicate statistical findings more effectively.
+
+## Personal Reflection
+
+Before completing this assignment, I was more familiar with regression and descriptive statistical analyses than latent-variable modeling.
+
+Working through the UCLA seminar helped me understand how CFA connects theoretical constructs to observed questionnaire responses.
+
+One important lesson was that statistically significant factor loadings do not automatically mean a model fits the data well. Researchers must also examine the overall covariance structure and multiple fit statistics.
+
+I also learned why model identification matters and how different identification methods can produce equivalent models with different parameter scales.
+
+Overall, this assignment strengthened my understanding of measurement models and their importance in producing credible research findings.
+
+# References
+
+UCLA Office of Advanced Research Computing. (n.d.). *Confirmatory factor analysis (CFA) in R with lavaan*. UCLA Statistical Consulting and Data Analytics.
+
+[UCLA CFA Seminar](https://stats.oarc.ucla.edu/r/seminars/rcfa/)
+
+Rosseel, Y. (2012). lavaan: An R package for structural equation modeling. *Journal of Statistical Software, 48*(2), 1–36.
+
+[https://doi.org/10.18637/jss.v048.i02](https://doi.org/10.18637/jss.v048.i02)
+
+# Appendix
+
+## Project Links
+
+- [GitHub Repository](https://github.com/tarana7/M11-CFA-lavaan)
+- [GitHub Pages Website](https://tarana7.github.io/M11-CFA-lavaan/)
+
+## Assignment Information
+
+**Assignment:** M11 CFA Study Note: Confirmatory Factor Analysis in R
+
+**Course:** IBM 6500, Cal Poly Pomona
+
+**Author:** Timothy Arana
+
+**Dataset:** UCLA SPSS Anxiety Questionnaire (SAQ-8)
+
+**Sample Size:** 2,571 observations
+
+**Software:** R, RStudio, Quarto, haven, and lavaan
+
+**Primary Reference:** UCLA Confirmatory Factor Analysis in R with lavaan seminar
